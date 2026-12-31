@@ -1,0 +1,50 @@
+[package]
+name = "app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+tracker = { path = "../tracker" }
+wasm-bindgen.workspace = true
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+    "CanvasRenderingContext2d",
+    "ContextAttributes2d",
+    "CssStyleDeclaration",
+    "Document",
+    "DomException",
+    "DomRect",
+    "Element",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlVideoElement",
+    "ImageData",
+    "MediaDeviceInfo",
+    "MediaDeviceKind",
+    "MediaDevices",
+    "MediaQueryList",
+    "MediaStream",
+    "MediaStreamConstraints",
+    "MediaStreamTrack",
+    "MediaStreamTrackState",
+    "MediaTrackSettings",
+    "Navigator",
+    "Node",
+    "Performance",
+    "Permissions",
+    "PermissionState",
+    "PermissionStatus",
+    "Screen",
+    "Storage",
+    "TextMetrics",
+    "Window",
+]

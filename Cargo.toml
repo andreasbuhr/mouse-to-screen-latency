@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/tracker", "crates/sim", "crates/app", "xtask"]
+# `cargo test` and `cargo run` without -p leave the wasm-only crate alone.
+default-members = ["crates/tracker", "crates/sim"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+authors = ["Andreas Buhr <andreas@andreasbuhr.de>"]
+
+[workspace.dependencies]
+# The two wasm-bindgen crates must have the same version: one writes the
+# interface description into the wasm file, the other one reads it.
+wasm-bindgen = "=0.2.132"
+wasm-bindgen-cli-support = "=0.2.132"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+# The build tool itself does not need to be fast.
+[profile.dev.package."*"]
+opt-level = 1
+
+# Tests render and track thousands of video frames.
+[profile.test]
+opt-level = 3
+[profile.dev]
+opt-level = 2

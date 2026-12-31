@@ -1,0 +1,183 @@
+/* The page is dark on purpose: a bright page would dazzle the webcam. Apart
+   from the four markers no colour may lean towards green or magenta, because
+   that is how the markers are found. */
+:root {
+  --page: #14161a;
+  --panel: #1b1e23;
+  --line: #33373f;
+  --text: #cdd1d8;
+  --quiet: #8b919c;
+  --mouse: #ff9a3c;
+  --cursor: #58a8f8;
+  --marker: clamp(44px, 3.4vw, 110px);
+  --gap: clamp(8px, 0.8vw, 16px);
+  color-scheme: dark;
+  font: 400 clamp(13px, 0.45vw + 7.5px, 20px) / 1.45 system-ui, "Segoe UI", sans-serif;
+  color: var(--text);
+  background: var(--page);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap);
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 2em;
+}
+h1 { font-size: 1.15em; font-weight: 600; }
+header a { margin-left: 1.4em; }
+a { color: var(--text); text-decoration-color: var(--quiet); text-underline-offset: 0.2em; }
+a:hover { text-decoration-color: currentColor; }
+a:focus-visible { outline: 2px solid var(--cursor); outline-offset: 3px; }
+
+main {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(12em, 1fr) minmax(0, 2.1fr) minmax(0, 1.5fr);
+  grid-template-rows: minmax(190px, 32vh) minmax(210px, 36vh) auto;
+  grid-template-areas: "stage stage stage" "result graphs camera" "help help help";
+}
+
+/* The black box between two columns of markers */
+#stage {
+  grid-area: stage;
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: var(--marker) 1fr var(--marker);
+  grid-template-rows: 1fr 1fr;
+}
+.marker { width: var(--marker); height: var(--marker); margin: 6px 0; }
+#marker-tl, #marker-tr { background: #f0f; }
+#marker-bl, #marker-br { background: #0f0; align-self: end; }
+#marker-tl { grid-area: 1 / 1; }
+#marker-bl { grid-area: 2 / 1; }
+#marker-tr { grid-area: 1 / 3; }
+#marker-br { grid-area: 2 / 3; }
+#box {
+  grid-area: 1 / 2 / 3 / 3;
+  background: #000;
+  user-select: none;
+}
+/* Dim, so that the cursor stays the brightest thing in the box */
+#instruction {
+  color: #868686;
+  font-size: 1.5em;
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+  max-width: 34em;
+  margin: 0.9em auto;
+  padding: 0 1em;
+}
+
+#result, #graphs, #camera { background: var(--panel); min-height: 0; min-width: 0; }
+
+#result {
+  grid-area: result;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.5em 1.2em;
+}
+#value {
+  font-size: clamp(3.2em, 6.6vw, 12em);
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #fff;
+}
+#value small { font-size: 0.32em; font-weight: 400; letter-spacing: 0; color: var(--text); }
+#value.old { color: var(--quiet); }
+#value.empty { color: var(--line); }
+#value.empty small { color: inherit; }
+#detail { margin-top: 0.6em; }
+#shutter { margin-top: 0.4em; color: var(--quiet); font-size: 0.9em; }
+
+#graphs { grid-area: graphs; display: grid; grid-template-rows: minmax(0, 1.9fr) minmax(0, 1fr); padding: 0.4em; }
+#graphs canvas { width: 100%; height: 100%; min-height: 0; display: block; }
+
+#camera { grid-area: camera; display: flex; flex-direction: column; }
+#view { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
+#camera ul { display: flex; gap: 1.4em; list-style: none; padding: 0.35em 0.8em; }
+#camera li { color: var(--quiet); }
+#camera li::before {
+  content: "";
+  display: inline-block;
+  width: 0.72em;
+  height: 0.72em;
+  margin-right: 0.45em;
+  border: 2px solid currentColor;
+}
+#camera li.found { color: var(--text); }
+#found-box.found::before { border-color: #fff; background: #fff; }
+#found-cursor::before { border-radius: 50%; }
+#found-cursor.found::before { border-color: var(--cursor); background: var(--cursor); }
+#found-mouse.found::before { border-color: var(--mouse); background: var(--mouse); }
+#camera #rate { margin-left: auto; font-variant-numeric: tabular-nums; }
+#camera #rate::before { display: none; }
+
+#help {
+  grid-area: help;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 0 2em;
+  align-items: start;
+  padding: 0.6em 0.4em 0.2em;
+}
+#help figure { width: clamp(150px, 13vw, 300px); }
+#help svg { display: block; width: 100%; }
+#help svg * { fill: none; stroke: var(--quiet); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#help svg .solid { stroke: var(--text); }
+#help svg .cone { fill: #2a2e36; stroke: none; }
+#help svg .area { fill: #000; }
+#help svg .dots { fill: var(--text); stroke: none; }
+#help svg .cursor { fill: var(--cursor); stroke: none; }
+#help svg .mouse { stroke: var(--mouse); fill: var(--page); }
+#help svg .arrow { stroke: var(--mouse); }
+#help figcaption { color: var(--quiet); font-size: 0.85em; line-height: 1.3; margin-top: 0.4em; }
+#help ol { padding-left: 1.4em; }
+#help li { margin-bottom: 0.3em; }
+#help li::marker { color: var(--quiet); }
+#about { color: var(--quiet); }
+#about p { margin-bottom: 0.5em; }
+
+/* The tracker reads the pictures from here. A hidden element would get none
+   in some browsers. */
+#video { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+@media (max-width: 1000px) {
+  #help { grid-template-columns: auto minmax(0, 1fr); gap: 1em 1.5em; }
+  #about { grid-column: 1 / -1; }
+  #help figure:nth-of-type(2) { grid-row: 2; }
+  #help ol { grid-row: 1 / 3; grid-column: 2; }
+}
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 240px auto 260px auto auto;
+    grid-template-areas: "stage" "result" "graphs" "camera" "help";
+  }
+  header a { margin: 0 1em 0 0; }
+  header p { display: flex; flex-wrap: wrap; gap: 0 1em; }
+  #value { font-size: 5em; }
+  #instruction { font-size: 1.2em; }
+  #view { aspect-ratio: 16 / 9; flex: none; }
+}
+
+/* Phones and tablets: nothing to measure, only the help is of use. */
+@media not all and (any-pointer: fine) {
+  #result, #graphs, #camera { display: none; }
+  main { grid-template-rows: 240px auto; grid-template-areas: "stage" "help"; grid-template-columns: minmax(0, 1fr); }
+}

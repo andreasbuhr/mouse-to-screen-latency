@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- 'none' for connections: once loaded, this page cannot send or fetch
+     anything. The browser enforces it, nobody has to take my word for it. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="author" content="Andreas Buhr">
+<meta name="description" content="Measures the delay from moving the mouse to seeing the cursor move, with nothing but a webcam and a browser.">
+<title>Mouse-to-screen latency</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23000'/%3E%3Ccircle cx='11' cy='16' r='6' fill='%23ff9a3c'/%3E%3Ccircle cx='21' cy='16' r='6' fill='%2358a8f8'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="main.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>Mouse-to-screen latency</h1>
+  <p>
+    By Andreas Buhr
+    <a href="https://github.com/andreasbuhr/mouse-to-screen-latency">Source on GitHub</a>
+    <a href="https://danluu.com/input-lag/">Dan Luu on computer latency</a>
+  </p>
+</header>
+
+<main>
+  <section id="stage" aria-label="Measuring area">
+    <i class="marker" id="marker-tl"></i>
+    <i class="marker" id="marker-bl"></i>
+    <div id="box"><p id="instruction" role="status">Loading</p></div>
+    <i class="marker" id="marker-tr"></i>
+    <i class="marker" id="marker-br"></i>
+  </section>
+
+  <section id="result" aria-label="Result">
+    <p id="value" class="empty">– <small>ms</small></p>
+    <p id="detail">No measurement yet</p>
+    <p id="shutter"></p>
+  </section>
+
+  <section id="graphs" aria-label="Graphs">
+    <canvas id="tracks"></canvas>
+    <canvas id="match"></canvas>
+  </section>
+
+  <section id="camera" aria-label="Camera picture with tracking">
+    <canvas id="view"></canvas>
+    <ul>
+      <li id="found-box">Box</li>
+      <li id="found-cursor">Cursor</li>
+      <li id="found-mouse">Mouse</li>
+      <li id="rate"></li>
+    </ul>
+  </section>
+
+  <section id="help" aria-label="Help">
+    <figure>
+      <svg viewBox="0 0 260 130" role="img" aria-label="Side view: the webcam stands behind the user's shoulder and looks at the screen and the mouse.">
+        <path class="cone" d="M232 26 40 6 78 112z"/>
+        <path d="M14 104H196M24 104v22M186 104v22"/>
+        <path class="solid" d="M44 18l8 66M48 60l-14 6v38M24 104h24"/>
+        <path class="mouse" d="M90 104c0-12 26-12 28 0z"/>
+        <path d="M112 97l34-10 30-34"/>
+        <circle cx="178" cy="22" r="13"/>
+        <path d="M176 36c-10 26-4 50 0 68"/>
+        <path class="solid" d="M226 18h18v14h-18zM235 32v94M224 126h22"/>
+      </svg>
+      <figcaption>Webcam behind your shoulder, looking down at screen and mouse</figcaption>
+    </figure>
+    <figure>
+      <svg viewBox="0 0 230 130" role="img" aria-label="Camera picture: the whole screen in the upper half, the mouse and the hand in the lower half.">
+        <rect x="1" y="1" width="228" height="128" rx="5"/>
+        <path class="solid" d="M44 10h138l-4 62H50z"/>
+        <path class="area" d="M59 17h109l-1 26H60z"/>
+        <path class="dots" d="M50 18h4v4h-4zM173 18h4v4h-4zM51 38h4v4h-4zM172 38h4v4h-4z"/>
+        <circle class="cursor" cx="100" cy="31" r="4"/>
+        <path class="mouse" d="M112 94c0-14 22-14 22 0v12h-22z"/>
+        <path d="M108 129c2-14 0-26 6-32 4-4 14-4 18 0 6 6 6 18 10 32"/>
+        <path class="arrow" d="M100 84H72m6-5-6 5 6 5M146 84h28m-6-5 6 5-6 5"/>
+      </svg>
+      <figcaption>What the webcam should see</figcaption>
+    </figure>
+    <ol>
+      <li>Put the webcam where it sees all four coloured squares <em>and</em> your mouse. Fix it in place, it must not move.</li>
+      <li>Light the desk well. In the dark, webcams take slow and blurry pictures.</li>
+      <li>Move the cursor into the black box. Then swing the mouse left and right by about 10 cm, once per second, without lifting it. Keep going for 10 seconds.</li>
+      <li>Watch the camera picture: the orange frame must stick to your mouse or hand, the blue circle to the cursor. If not, move the webcam or the mouse.</li>
+    </ol>
+    <div id="about">
+      <p>The webcam films hand and cursor at the same moment, so its own delay cancels out. The result covers mouse, USB, operating system, graphics card and display. Programs that draw on their own add more.</p>
+      <p>Everything happens on your computer. The page is not allowed to connect to any server, so the pictures cannot leave it.</p>
+    </div>
+  </section>
+</main>
+
+<video id="video" autoplay muted playsinline></video>
+</body>
+</html>
