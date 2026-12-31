@@ -12,7 +12,8 @@ Why this number is interesting: [Dan Luu, Computer latency: 1977-2017](https://d
 
 **Status:** works with artificial webcam films, both in the tests and in Chrome.
 A first try with a real webcam, on Windows with Firefox, gave 29 ms ± 2 ms. That
-is a single result, and nothing has confirmed it independently yet.
+is a single result from an early version, and nothing has confirmed it
+independently yet.
 
 ## How it works
 
@@ -54,10 +55,11 @@ which camera saw the squares last, in the local storage of the browser.
 
 ## Accuracy
 
-The crate `sim` renders webcam films with a known delay, including motion blur,
-noise, glare, perspective, pointer acceleration and a display with 60 pictures
-per second. In these films the result is less than 1 ms off, except for one
-effect:
+The crate `sim` renders webcam films with a known delay. They include a camera
+that shakes in a hand, motion blur, noise, glare, perspective, pointer
+acceleration and a display with 60 pictures per second. In these films the final
+result is at most 1 ms off with a camera on a stand and at most 2 ms with a
+camera in a hand, except for one effect:
 
 **Rolling shutter.** Most webcams read their picture row by row, which takes up
 to one picture interval. If the mouse is lower in the picture than the box, it
@@ -72,27 +74,39 @@ half a display interval.
 
 | Artificial film | True delay | Measured |
 | --- | --- | --- |
-| standard, 80 ms | 80 ms | 80.1 ms |
+| standard, 80 ms | 80 ms | 79.9 ms |
 | 20 ms | 20 ms | 20.3 ms |
-| 45 ms | 45 ms | 45.5 ms |
+| 45 ms | 45 ms | 45.4 ms |
 | 150 ms | 150 ms | 150.1 ms |
 | fingertips only | 80 ms | 79.9 ms |
 | 60 fps camera | 80 ms | 79.6 ms |
-| 15 fps, dark room | 80 ms | 79.9 ms |
+| 15 fps, dark room | 80 ms | 80.3 ms |
 | long exposure | 80 ms | 80.0 ms |
-| overexposed screen | 80 ms | 79.1 ms |
+| overexposed screen | 80 ms | 79.0 ms |
 | dim screen | 80 ms | 80.0 ms |
-| strong acceleration | 80 ms | 79.8 ms |
-| no acceleration | 80 ms | 79.7 ms |
-| camera at the side | 80 ms | 80.4 ms |
-| small and slow | 80 ms | 79.9 ms |
-| wide and fast | 80 ms | 80.0 ms |
-| somebody walks by | 80 ms | 80.0 ms |
-| 144 Hz display | 30 ms | 30.0 ms |
-| rolling shutter 25 ms | 80 ms | 92.8 ms |
-| rolling, camera turned | 80 ms | 77.6 ms |
+| strong acceleration | 80 ms | 79.7 ms |
+| no acceleration | 80 ms | 79.6 ms |
+| camera at the side | 80 ms | 80.2 ms |
+| small and slow | 80 ms | 79.8 ms |
+| wide and fast | 80 ms | 80.1 ms |
+| another screen | 80 ms | 80.0 ms |
+| 144 Hz display | 30 ms | 29.9 ms |
+| rolling shutter 25 ms | 80 ms | 93.2 ms |
+| rolling, camera turned | 80 ms | 77.2 ms |
 | camera turned | 80 ms | 79.8 ms |
 | 1280 x 720 | 80 ms | 80.0 ms |
+| laptop in a dim room | 80 ms | 79.9 ms |
+| dazzling laptop | 80 ms | 80.0 ms |
+| in the hand | 80 ms | 79.3 ms |
+| in the hand, 20 ms | 20 ms | 18.9 ms |
+| in the hand, plain desk | 80 ms | 78.3 ms |
+| in a shaky hand | 80 ms | 78.7 ms |
+| in the hand, 60 fps | 80 ms | 79.6 ms |
+| in the hand, 2 screens | 80 ms | 79.0 ms |
+| swaying body | 80 ms | 79.0 ms |
+| hand, small and slow | 80 ms | 78.6 ms |
+| hand, unrelated | – | no result, as it should be |
+| hand, mouse rests | – | no result, as it should be |
 | unrelated movement | – | no result, as it should be |
 | mouse stands still | – | no result, as it should be |
 
@@ -121,8 +135,9 @@ Every push to `main` is tested and published on GitHub Pages.
 
 ## Next steps
 
-- Try it with more webcams, on macOS too, and in Chrome and Safari. Likely to need tuning: colour thresholds in `markers.rs` with glaring or badly
-  calibrated webcams, `MIN_CONTRAST` in `cursor.rs`, `MIN_SIMILARITY` in
+- Try the version for handheld webcams on real desks, on Windows and macOS.
+  Likely to need tuning: colour thresholds in `markers.rs` with badly calibrated
+  webcams, `MIN_CONTRAST` in `cursor.rs`, `MIN_SIMILARITY` in
   `mouse.rs`.
 - Compare with a high-speed camera, to confirm the numbers independently.
 - Shorten the exposure time through the camera API where the browser allows it.
