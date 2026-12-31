@@ -92,7 +92,7 @@ fn overexposed_laptop() {
     check_delay("laptop in a dim room", 0.003);
 }
 
-/// The white frame around the mouse must stay in place on the desk.
+/// The white frame around the mouse may grow, but it must not slip on the desk.
 #[test]
 fn reference_frame_sticks_to_the_desk() {
     let mut webcam = Webcam::new(Config {
@@ -102,18 +102,20 @@ fn reference_frame_sticks_to_the_desk() {
     let mut tracker = Tracker::new(webcam.layout);
     run(&mut tracker, &mut webcam, 0.0, 8.0);
     let (w, h) = (webcam.config.width, webcam.config.height);
+    let point = tracker
+        .mouse
+        .range()
+        .expect("the mouse is tracked")
+        .center();
+    // Where on the real desk is this point, according to the tracker?
     let place = |tracker: &Tracker, webcam: &Webcam, frame: usize| {
-        let corners = tracker.mouse_range().expect("the mouse is tracked");
-        corners.map(|p| webcam.desk_position(p, frame))
+        webcam.desk_position(tracker.desk_to_image().apply(point), frame)
     };
     let start = place(&tracker, &webcam, 239);
-    for i in 240..330 {
+    for i in 240..360 {
         tracker.process(&webcam.frame(i), w, h, webcam.time(i));
-        let now = place(&tracker, &webcam, i);
-        for k in 0..4 {
-            let off = start[k].distance(now[k]);
-            assert!(off < 1.0, "corner {k} moved by {off:.1} cm on the desk");
-        }
+        let off = start.distance(place(&tracker, &webcam, i));
+        assert!(off < 0.5, "slipped by {off:.1} cm");
     }
 }
 

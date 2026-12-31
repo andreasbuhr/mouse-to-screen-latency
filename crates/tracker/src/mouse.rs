@@ -350,7 +350,7 @@ impl MouseTracker {
                 && inner.x + inner.w <= outer.x + outer.w
                 && inner.y + inner.h <= outer.y + outer.h
         };
-        let margin = 0.5 * half;
+        let margin = half;
         // Far too large, for example after the mouse was put somewhere else.
         let loose = |r: Rect| r.w * r.h > 4.0 * (visited.w + half) * (visited.h + half);
         self.range = Some(match self.range {
