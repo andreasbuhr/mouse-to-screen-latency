@@ -3,8 +3,8 @@
 Measures how long a computer takes from moving the mouse to showing the moved
 cursor. All it needs is a webcam and a browser: <https://andreasbuhr.github.io/mouse-to-screen-latency/>
 
-Point the webcam at the screen and the mouse, put the cursor into the black box
-and swing the mouse left and right. After a few seconds the page shows the
+Hold the webcam so that it sees the screen and the mouse, put the cursor into the
+black box and swing the mouse left and right. After a few seconds the page shows the
 delay, and from then on it measures the last 10 seconds again every second.
 There is nothing to install and nothing to set.
 
@@ -18,18 +18,28 @@ is a single result, and nothing has confirmed it independently yet.
 
 1. **Box.** Four coloured squares around the black box tell where the screen is
    in the camera picture. The upper two are magenta and the lower two green, so
-   the page also knows how the camera is turned.
+   the page also knows how the camera is turned. In a dim room a webcam
+   overexposes the screen and sees bright colours as white, so the page dims the
+   squares until their colours are visible.
 2. **Cursor.** In the box, the cursor of the operating system becomes a white
    disc. It is a real cursor (CSS `cursor: url(...)`), not something drawn by
-   the page, so the browser does not add its own delay. Everything that stands
-   still in the box is subtracted; the centre of what is left is the cursor.
-3. **Mouse.** The page does not know what the mouse looks like. It cuts up to
-   ten small patches out of places outside the screen that move, follows all of
-   them by normalised cross-correlation, and uses the one whose movement fits
-   the cursor best. That can be the mouse or the hand on it.
+   the page, so the browser does not add its own delay. The page computes a
+   straight view of the box, in which it stays in place even if the camera
+   moves. Everything that does not change there is subtracted; the centre of what
+   is left is the cursor.
+3. **Mouse.** The camera may be held in a hand, so the page first finds out how
+   the desk around the mouse moves in the picture, and subtracts that. It does
+   not know what the mouse looks like. It cuts up to ten small patches out of
+   places that move on the desk, follows all of them by normalised
+   cross-correlation, and uses the one whose movement fits the cursor best. That
+   can be the mouse or the hand on it.
 4. **Shift.** The speeds of mouse and cursor are compared for shifts from
    -100 ms to 500 ms. The shift with the highest correlation is the delay. Using
    speeds instead of positions makes pointer acceleration harmless.
+
+The camera picture on the page shows all of this. White frames mark what stands
+still, the box and the part of the desk around the mouse. The blue circle marks
+the cursor and the orange square the mouse.
 
 Both movements come from the same pictures, so the delay of the webcam cancels
 out. A webcam with 30 pictures per second is enough for a precision far below

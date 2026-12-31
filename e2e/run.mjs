@@ -20,7 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const out = join(root, "target", "e2e");
 mkdirSync(out, { recursive: true });
 const delay = Number(process.argv[2] ?? 80);
-const seconds = Number(process.argv[3] ?? 24);
+const seconds = Number(process.argv[3] ?? 26);
 const viewport = { width: 1920, height: 950 };
 const executablePath = process.env.CHROME || undefined;
 

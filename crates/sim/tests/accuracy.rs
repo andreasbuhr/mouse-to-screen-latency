@@ -1,14 +1,25 @@
 //! The tracker against the artificial webcam. The delay is known, so the tests
 //! can demand that the result is right and not only plausible.
 
-use sim::{Config, Webcam, quad, scenes};
+use sim::{Camera, Config, Webcam, handheld, scenes};
 use tracker::{Status, Tracker};
 
-fn run(tracker: &mut Tracker, webcam: &Webcam, from: f64, to: f64) {
+fn run(tracker: &mut Tracker, webcam: &mut Webcam, from: f64, to: f64) {
     let (w, h) = (webcam.config.width, webcam.config.height);
     let fps = webcam.config.fps;
     for i in (from * fps) as usize..(to * fps) as usize {
+        webcam.marker_light = tracker.marker_light();
         tracker.process(&webcam.frame(i), w, h, webcam.time(i));
+        if let Some(found) = tracker.marker_positions() {
+            let truth = webcam.markers(i);
+            let off = (0..4)
+                .map(|k| truth[k].distance(found[k]))
+                .fold(0.0, f64::max);
+            assert!(
+                off < 0.02 * w as f64,
+                "wrong place for the box: {found:?}, not {truth:?}"
+            );
+        }
     }
 }
 
@@ -18,9 +29,9 @@ fn scene(name: &str) -> Webcam {
 }
 
 fn check_delay(name: &str, tolerance: f64) {
-    let webcam = scene(name);
+    let mut webcam = scene(name);
     let mut tracker = Tracker::new(webcam.layout);
-    run(&mut tracker, &webcam, 0.0, 11.5);
+    run(&mut tracker, &mut webcam, 0.0, 11.5);
     assert_eq!(tracker.status(), Status::Measured, "{name}");
     let measured = tracker.last().expect("it says so").fit.delay;
     let error = measured - webcam.config.delay;
@@ -58,33 +69,78 @@ fn camera_on_its_side() {
 
 #[test]
 fn other_movement_in_the_picture() {
-    check_delay("somebody walks by", 0.002);
+    check_delay("another screen", 0.002);
+}
+
+#[test]
+fn camera_in_the_hand() {
+    check_delay("in the hand", 0.0025);
+}
+
+#[test]
+fn camera_in_a_shaky_hand() {
+    check_delay("in a shaky hand", 0.003);
+}
+
+#[test]
+fn camera_in_the_hand_over_a_plain_desk() {
+    check_delay("in the hand, plain desk", 0.003);
+}
+
+#[test]
+fn overexposed_laptop() {
+    check_delay("laptop in a dim room", 0.003);
+}
+
+/// The white frame around the mouse must stay in place on the desk.
+#[test]
+fn reference_frame_sticks_to_the_desk() {
+    let mut webcam = Webcam::new(Config {
+        seed: 31,
+        ..handheld()
+    });
+    let mut tracker = Tracker::new(webcam.layout);
+    run(&mut tracker, &mut webcam, 0.0, 8.0);
+    let (w, h) = (webcam.config.width, webcam.config.height);
+    let place = |tracker: &Tracker, webcam: &Webcam, frame: usize| {
+        let corners = tracker.mouse_range().expect("the mouse is tracked");
+        corners.map(|p| webcam.desk_position(p, frame))
+    };
+    let start = place(&tracker, &webcam, 239);
+    for i in 240..330 {
+        tracker.process(&webcam.frame(i), w, h, webcam.time(i));
+        let now = place(&tracker, &webcam, i);
+        for k in 0..4 {
+            let off = start[k].distance(now[k]);
+            assert!(off < 1.0, "corner {k} moved by {off:.1} cm on the desk");
+        }
+    }
 }
 
 #[test]
 fn unrelated_movement_gives_no_result() {
-    let webcam = scene("unrelated movement");
+    let mut webcam = scene("unrelated movement");
     let mut tracker = Tracker::new(webcam.layout);
-    run(&mut tracker, &webcam, 0.0, 14.0);
+    run(&mut tracker, &mut webcam, 0.0, 14.0);
     assert!(tracker.last().is_none());
 }
 
 #[test]
 fn tells_that_the_mouse_is_missing() {
-    let webcam = scene("mouse stands still");
+    let mut webcam = scene("mouse stands still");
     let mut tracker = Tracker::new(webcam.layout);
-    run(&mut tracker, &webcam, 0.0, 6.0);
+    run(&mut tracker, &mut webcam, 0.0, 6.0);
     assert_eq!(tracker.status(), Status::NoMouse);
 }
 
 #[test]
 fn keeps_the_result_during_a_pause() {
-    let webcam = Webcam::new(Config {
+    let mut webcam = Webcam::new(Config {
         stop_at: 9.0,
         ..Config::default()
     });
     let mut tracker = Tracker::new(webcam.layout);
-    run(&mut tracker, &webcam, 0.0, 14.0);
+    run(&mut tracker, &mut webcam, 0.0, 14.0);
     assert_eq!(tracker.status(), Status::NoMovement);
     let measured = tracker.last().expect("there was time to measure").fit.delay;
     assert!((measured - 0.08).abs() < 0.002);
@@ -92,17 +148,19 @@ fn keeps_the_result_during_a_pause() {
 
 #[test]
 fn recovers_when_the_camera_was_moved() {
-    let before = Webcam::new(Config::default());
-    let after = Webcam::new(Config {
-        screen: quad([150.0, 40.0, 500.0, 30.0, 495.0, 225.0, 155.0, 222.0]),
-        desk: quad([180.0, 240.0, 500.0, 240.0, 590.0, 356.0, 90.0, 356.0]),
+    let mut before = Webcam::new(Config::default());
+    let mut after = Webcam::new(Config {
+        camera: Camera {
+            at: [30.0, -70.0, 70.0],
+            ..Camera::default()
+        },
         delay: 0.04,
         ..Config::default()
     });
     let mut tracker = Tracker::new(before.layout);
-    run(&mut tracker, &before, 0.0, 8.0);
+    run(&mut tracker, &mut before, 0.0, 8.0);
     assert_eq!(tracker.status(), Status::Measured);
-    run(&mut tracker, &after, 8.0, 20.0);
+    run(&mut tracker, &mut after, 8.0, 20.0);
     assert_eq!(tracker.status(), Status::Measured);
     let measured = tracker.last().expect("it says so").fit.delay;
     assert!((measured - 0.04).abs() < 0.002, "{measured}");

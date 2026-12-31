@@ -23,6 +23,24 @@ impl Plane {
         self.px[y * self.w + x]
     }
 
+    /// Value between the pixels. `None` outside of the image.
+    pub fn sample(&self, x: f32, y: f32) -> Option<f32> {
+        // Comparisons with NaN are false, which is what is needed here.
+        if !(x >= 0.0 && y >= 0.0) {
+            return None;
+        }
+        let (x0, y0) = (x as usize, y as usize);
+        if x0 + 1 >= self.w || y0 + 1 >= self.h {
+            return None;
+        }
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let i = y0 * self.w + x0;
+        let top = self.px[i] + (self.px[i + 1] - self.px[i]) * fx;
+        let below = &self.px[i + self.w..i + self.w + 2];
+        let bottom = below[0] + (below[1] - below[0]) * fx;
+        Some(top + (bottom - top) * fy)
+    }
+
     /// Averages 2x2 blocks.
     fn halve(&self, out: &mut Plane) {
         let (w, h) = (self.w / 2, self.h / 2);
@@ -45,8 +63,8 @@ impl Plane {
 /// One camera frame, prepared for tracking.
 #[derive(Clone, Default)]
 pub struct Frame {
-    /// Brightness at full, half and quarter resolution.
-    pub luma: [Plane; 3],
+    /// Brightness at full, half, quarter and eighth resolution.
+    pub luma: [Plane; 4],
     /// Green minus the mean of red and blue, at half resolution. Green markers
     /// are strongly positive, magenta ones strongly negative, and white, grey
     /// and overexposed areas are close to zero.
@@ -54,11 +72,11 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Reuses the buffers of `self`. The size is cut to a multiple of four, so
-    /// that the three resolutions line up exactly.
+    /// Reuses the buffers of `self`. The size is cut to a multiple of
+    /// eight, so that the four resolutions line up exactly.
     pub fn load(&mut self, rgba: &[u8], width: usize, height: usize) {
         assert!(rgba.len() >= width * height * 4, "frame buffer too small");
-        let (w, h) = (width & !3, height & !3);
+        let (w, h) = (width & !7, height & !7);
         self.luma[0].resize(w, h);
         self.chroma.resize(w / 2, h / 2);
         self.chroma.px.fill(0.0);
@@ -75,9 +93,10 @@ impl Frame {
                 *c += (2 * green - other) as f32 * 0.125;
             }
         }
-        let [full, half, quarter] = &mut self.luma;
-        full.halve(half);
-        half.halve(quarter);
+        for level in 1..self.luma.len() {
+            let (larger, smaller) = self.luma.split_at_mut(level);
+            larger[level - 1].halve(&mut smaller[0]);
+        }
     }
 
     pub fn width(&self) -> usize {

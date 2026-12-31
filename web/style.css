@@ -57,8 +57,9 @@ main {
   grid-template-rows: 1fr 1fr;
 }
 .marker { width: var(--marker); height: var(--marker); margin: 6px 0; }
-#marker-tl, #marker-tr { background: #f0f; }
-#marker-bl, #marker-br { background: #0f0; align-self: end; }
+/* The tracker changes the brightness until the webcam sees the colours well */
+#marker-tl, #marker-tr { background: rgb(158, 0, 158); }
+#marker-bl, #marker-br { background: rgb(0, 158, 0); align-self: end; }
 #marker-tl { grid-area: 1 / 1; }
 #marker-bl { grid-area: 2 / 1; }
 #marker-tr { grid-area: 1 / 3; }

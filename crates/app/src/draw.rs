@@ -47,11 +47,16 @@ pub fn view(
     let image = ImageData::new_with_u8_clamped_array(Clamped(buffer), w as u32)?;
     g.put_image_data(&image, 0.0, 0.0)?;
 
+    // White is what stands still: the box for the cursor, and a part of the
+    // desk for the mouse. Both frames move only as the camera moves.
     let unit = w as f64 / 640.0;
-    if let Some(outline) = tracker.area_outline() {
-        g.set_line_width(2.0 * unit);
-        g.set_stroke_style_str("#ffffff");
-        polygon(g, &outline);
+    g.set_line_width(2.0 * unit);
+    g.set_stroke_style_str("#ffffff");
+    for outline in [tracker.area_outline(), tracker.mouse_range()]
+        .iter()
+        .flatten()
+    {
+        polygon(g, outline);
         g.stroke();
     }
     for p in tracker.marker_positions().iter().flatten() {
@@ -64,13 +69,14 @@ pub fn view(
 
     // Other places that move, from which the tracker chose one.
     let now = tracker.now();
+    let to_image = tracker.desk_to_image();
     let chosen = tracker.mouse.chosen();
     g.set_fill_style_str(MOUSE);
     for patch in &tracker.mouse.patches {
         if chosen.is_some_and(|c| c.id == patch.id) || !patch.visible(now) {
             continue;
         }
-        let p = patch.center();
+        let p = to_image.apply(patch.center());
         let r = 1.5 * unit;
         g.fill_rect(p.x - r, p.y - r, 2.0 * r, 2.0 * r);
     }
@@ -79,11 +85,12 @@ pub fn view(
         g.set_line_width(1.5 * unit);
         g.begin_path();
         for position in patch.track.iter().rev().take_while(|p| p.t > now - 0.6) {
-            g.line_to(position.at.x, position.at.y);
+            let p = to_image.apply(position.at);
+            g.line_to(p.x, p.y);
         }
         g.stroke();
         if patch.visible(now) {
-            let (p, side) = (patch.center(), PATCH as f64);
+            let (p, side) = (to_image.apply(patch.center()), PATCH as f64);
             g.set_line_width(3.0 * unit);
             g.stroke_rect(p.x - side / 2.0, p.y - side / 2.0, side, side);
         }

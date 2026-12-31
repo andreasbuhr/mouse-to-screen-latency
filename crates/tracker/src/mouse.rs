@@ -3,10 +3,14 @@
 //! Nobody tells the tracker what the mouse looks like. It cuts small patches
 //! out of places that move, follows all of them by comparing pictures, and
 //! prefers the patch whose movement fits the cursor best.
+//!
+//! All positions that are kept are desk positions, see `desk`. So the movement
+//! of a camera in the hand of the user does not count.
 
 use std::collections::VecDeque;
 
-use crate::geometry::{Point, contains};
+use crate::desk::Desk;
+use crate::geometry::{Point, Rect, contains};
 use crate::image::{Frame, Plane};
 use crate::lag::{self, Sample};
 
@@ -16,26 +20,30 @@ pub const PATCH: usize = 48;
 const MAX_PATCHES: usize = 10;
 /// Similarity below which a patch counts as lost, 1 is a perfect match.
 const MIN_SIMILARITY: f32 = 0.55;
-/// Mean brightness change that counts as movement.
-const MIN_MOTION: f32 = 3.0;
+/// Score from which the movement of a patch has to do with the cursor.
+const MIN_SCORE: f64 = 0.15;
+/// Brightness change, on top of the noise, that counts as movement.
+const MIN_MOTION: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Position {
     pub t: f64,
+    /// On the desk.
     pub at: Point,
 }
 
 pub struct Patch {
     pub id: u32,
     templates: [Template; 3],
-    /// Upper left corner at full resolution.
+    /// Upper left corner in the image, at full resolution.
     corner: (i32, i32),
+    /// On the desk, per second.
     velocity: Point,
     pub similarity: f32,
     born: f64,
     last_seen: f64,
     pub track: VecDeque<Position>,
-    score: f64,
+    pub score: f64,
 }
 
 impl Patch {
@@ -92,26 +100,31 @@ impl Patch {
         self.born
     }
 
-    fn follow(&mut self, frame: &Frame, t: f64, dt: f64) {
+    fn follow(&mut self, frame: &Frame, desk: &Desk, t: f64, dt: f64) {
         let lost = t - self.last_seen > 1.5 * dt;
-        // Coarse search in the smallest image, around the expected position.
-        // After a loss the expectation is worth little, so look further.
-        let (guess, reach) = if lost {
-            (self.corner, 24)
+        let to_image = desk.to_image();
+        // Coarse search in a small image, around the expected position. After
+        // a loss the expectation is worth little, so look further.
+        let mut expected = self.center();
+        let reach = if lost {
+            24
         } else {
-            let step = |v: f64| (v * dt).round() as i32;
-            let guess = (
-                self.corner.0 + step(self.velocity.x),
-                self.corner.1 + step(self.velocity.y),
-            );
-            (guess, 12)
+            expected.x += self.velocity.x * dt;
+            expected.y += self.velocity.y * dt;
+            12
         };
+        let expected = to_image.apply(expected);
+        let half = (PATCH as f64 - 1.0) / 2.0;
+        let guess = (
+            (expected.x - half).round() as i32,
+            (expected.y - half).round() as i32,
+        );
         let at = (guess.0.div_euclid(4), guess.1.div_euclid(4));
         let Some((at, _)) = self.templates[2].search(&frame.luma[2], at, reach) else {
             return;
         };
         // Then refine in the larger images.
-        let Some((at, _)) = self.templates[1].search(&frame.luma[1], (2 * at.0, 2 * at.1), 2)
+        let Some((at, coarse)) = self.templates[1].search(&frame.luma[1], (2 * at.0, 2 * at.1), 2)
         else {
             return;
         };
@@ -119,16 +132,18 @@ impl Patch {
         let Some((at, similarity)) = self.templates[0].search(&frame.luma[0], guess, 2) else {
             return;
         };
+        let fraction = self.templates[0].refine(&frame.luma[0], at, similarity);
+        // Noise spoils the comparison of single pixels first. The smaller
+        // picture shows whether it is still the same thing.
+        let similarity = similarity.max(coarse);
         self.similarity += (similarity - self.similarity) * 0.2;
         if similarity < MIN_SIMILARITY {
             return;
         }
-        let fraction = self.templates[0].refine(&frame.luma[0], at, similarity);
-        let half = (PATCH as f64 - 1.0) / 2.0;
-        let center = Point::new(
+        let center = to_image.inverse().apply(Point::new(
             f64::from(at.0) + half + fraction.x,
             f64::from(at.1) + half + fraction.y,
-        );
+        ));
         let elapsed = t - self.last_seen;
         if elapsed < 0.15 {
             let before = self.center();
@@ -178,7 +193,7 @@ impl Template {
             unit: vec![0.0; raw.len()],
             raw,
         };
-        (template.normalize() > 5.0).then_some(template)
+        (template.normalize() > 4.0).then_some(template)
     }
 
     /// Returns the standard deviation of the brightness.
@@ -240,6 +255,18 @@ impl Template {
         }
     }
 
+    /// True if the surroundings contain the same picture once more. Along a
+    /// straight edge or in a regular pattern it would be a matter of chance
+    /// where the patch is found next time.
+    fn is_ambiguous(&self, plane: &Plane, corner: (i32, i32)) -> bool {
+        (-10..=10_i32).any(|dy| {
+            (-10..=10_i32).any(|dx| {
+                dx.abs().max(dy.abs()) >= 3
+                    && self.similarity(plane, (corner.0 + dx, corner.1 + dy)) > 0.85
+            })
+        })
+    }
+
     fn search(&self, plane: &Plane, around: (i32, i32), reach: i32) -> Option<((i32, i32), f32)> {
         let mut best = None;
         let mut highest = 0.0;
@@ -283,145 +310,222 @@ pub struct MouseTracker {
     /// Id of the patch that represents the mouse.
     chosen: Option<u32>,
     next_id: u32,
+    /// The part of the desk in which the mouse moves. It stays in place on the
+    /// desk and only grows when the mouse leaves it.
+    range: Option<Rect>,
+    /// Places on the desk where nothing useful was found, and until when to
+    /// stay away from them.
+    dull: Vec<(Point, f64)>,
 }
 
 impl MouseTracker {
     pub fn reset(&mut self) {
         self.patches.clear();
         self.chosen = None;
+        self.range = None;
+    }
+
+    pub fn range(&self) -> Option<Rect> {
+        self.range
+    }
+
+    /// Keeps the frame around the places that the mouse has visited.
+    fn update_range(&mut self) {
+        let Some(patch) = self.chosen() else {
+            self.range = None;
+            return;
+        };
+        let around = |points: &mut dyn Iterator<Item = Point>| {
+            let start = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            let (x0, y0, x1, y1) = points.fold(start, |(x0, y0, x1, y1), p| {
+                (x0.min(p.x), y0.min(p.y), x1.max(p.x), y1.max(p.y))
+            });
+            Rect::new(x0, y0, x1 - x0, y1 - y0)
+        };
+        let half = PATCH as f64 / 2.0;
+        let visited = around(&mut patch.track.iter().map(|p| p.at)).grow(half);
+        let holds = |outer: Rect, inner: Rect| {
+            inner.x >= outer.x
+                && inner.y >= outer.y
+                && inner.x + inner.w <= outer.x + outer.w
+                && inner.y + inner.h <= outer.y + outer.h
+        };
+        let margin = 0.5 * half;
+        // Far too large, for example after the mouse was put somewhere else.
+        let loose = |r: Rect| r.w * r.h > 4.0 * (visited.w + half) * (visited.h + half);
+        self.range = Some(match self.range {
+            Some(old) if holds(old, visited) && !loose(old) => old,
+            Some(old) if !loose(old) => {
+                let both = [old, visited.grow(margin)];
+                around(&mut both.iter().flat_map(|r| r.corners()))
+            }
+            _ => visited.grow(margin),
+        });
     }
 
     pub fn chosen(&self) -> Option<&Patch> {
         self.patches.iter().find(|p| Some(p.id) == self.chosen)
     }
 
-    pub fn follow(&mut self, frame: &Frame, t: f64, dt: f64, keep: f64) {
+    pub fn follow(&mut self, frame: &Frame, desk: &Desk, t: f64, dt: f64, keep: f64) {
         for patch in &mut self.patches {
-            patch.follow(frame, t, dt);
+            patch.follow(frame, desk, t, dt);
             while patch.track.front().is_some_and(|p| p.t < t - keep) {
                 patch.track.pop_front();
             }
         }
         self.patches.retain(|p| t - p.last_seen < 1.0);
+        self.update_range();
     }
 
-    /// Starts a new patch where something moves in the middle one of three
-    /// frames. Places inside `screen` do not count, the picture on the screen
-    /// moves too.
-    pub fn discover(
-        &mut self,
-        before: &Plane,
-        middle: &Frame,
-        after: &Plane,
-        t: f64,
-        screen: &[Point; 4],
-    ) {
+    /// Starts a new patch where something moves relative to the desk.
+    /// `previous` is the picture before the newest one, and `t` its time.
+    /// Places inside `screen` do not count, the picture on the screen moves
+    /// too.
+    pub fn discover(&mut self, previous: &Frame, desk: &Desk, t: f64, screen: &[Point; 4]) {
         if self.patches.len() >= MAX_PATCHES {
             return;
         }
-        let now = &middle.luma[2];
-        if before.px.len() != now.px.len() || after.px.len() != now.px.len() {
-            return;
-        }
-        // What differs from both neighbours in time is at this very place now.
-        // Differences between two frames alone would also show where it was.
-        let motion: Vec<f32> = (now.px.iter().zip(&before.px).zip(&after.px))
-            .map(|((n, b), a)| (n - b).abs().min((n - a).abs()))
+        let Some(motion) = desk.motion() else { return };
+        let to_image = desk.reference_to_previous_image();
+        let to_desk = desk.reference_to_desk();
+        self.dull.retain(|(_, until)| *until > t);
+        let taken: Vec<Point> = (self.patches.iter().map(Patch::center))
+            .chain(self.dull.iter().map(|(p, _)| *p))
             .collect();
-        let taken: Vec<Point> = self
-            .patches
-            .iter()
-            .map(|p| Point::new(p.center().x / 4.0, p.center().y / 4.0))
-            .collect();
-        let side = PATCH / 4;
-        let half = side / 2;
-        let mut best = (MIN_MOTION, None);
-        for y in (half..(now.h + 1).saturating_sub(half)).step_by(2) {
-            for x in (half..(now.w + 1).saturating_sub(half)).step_by(2) {
+        let half = PATCH / 4 / 2;
+        let mut places = Vec::new();
+        for y in (half..(motion.h + 1).saturating_sub(half)).step_by(2) {
+            for x in (half..(motion.w + 1).saturating_sub(half)).step_by(2) {
                 let mut sum = 0.0;
                 for row in y - 3..y + 3 {
-                    sum += motion[row * now.w + x - 3..][..6].iter().sum::<f32>();
+                    sum += motion.row(row)[x - 3..][..6].iter().sum::<f32>();
                 }
-                let mean = sum / 36.0;
-                if mean <= best.0 {
-                    continue;
-                }
-                let p = Point::new(x as f64, y as f64);
-                let full = Point::new(4.0 * p.x, 4.0 * p.y);
-                if contains(screen, full) || taken.iter().any(|q| p.distance(*q) < 7.0) {
-                    continue;
-                }
-                best = (mean, Some((x - half, y - half)));
+                let place = Point::new(4.0 * x as f64 - 0.5, 4.0 * y as f64 - 0.5);
+                places.push((sum / 36.0, place));
             }
         }
-        let Some((x, y)) = best.1 else { return };
-        let (x, y) = (x as i32, y as i32);
-        let templates = (
-            Template::cut(&middle.luma[0], (4 * x, 4 * y), PATCH),
-            Template::cut(&middle.luma[1], (2 * x, 2 * y), PATCH / 2),
-            Template::cut(&middle.luma[2], (x, y), PATCH / 4),
-        );
-        if let (Some(full), Some(half), Some(quarter)) = templates {
-            let center = |corner: i32| f64::from(4 * corner) + (PATCH as f64 - 1.0) / 2.0;
-            self.patches.push(Patch {
-                id: self.next_id,
-                templates: [full, half, quarter],
-                corner: (4 * x, 4 * y),
-                velocity: Point::default(),
-                similarity: 1.0,
-                born: t,
-                last_seen: t,
-                track: VecDeque::from([Position {
-                    t,
-                    at: Point::new(center(x), center(y)),
-                }]),
-                score: 0.0,
-            });
-            self.next_id = self.next_id.wrapping_add(1);
+        if places.is_empty() {
+            return;
+        }
+        // Most of the picture stands still, so the median shows the noise.
+        let middle = places.len() / 2;
+        let (_, median, _) = places.select_nth_unstable_by(middle, |a, b| a.0.total_cmp(&b.0));
+        let threshold = MIN_MOTION + 1.5 * median.0;
+        places.retain(|(mean, _)| *mean > threshold);
+        places.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut tries = 0;
+        for (_, place) in places {
+            let image = to_image.apply(place);
+            let at = to_desk.apply(place);
+            if contains(screen, image) || taken.iter().any(|q| at.distance(*q) < 28.0) {
+                continue;
+            }
+            if self.start_patch(previous, desk, t, image) {
+                return;
+            }
+            // Something moves here, but it is nothing that can be followed.
+            self.dull.push((at, t + 3.0));
+            tries += 1;
+            if tries == 5 {
+                return;
+            }
         }
     }
 
+    /// Cuts a patch out of the picture around `middle`. Returns false if it
+    /// would be of no use.
+    fn start_patch(&mut self, picture: &Frame, desk: &Desk, t: f64, middle: Point) -> bool {
+        let half = (PATCH / 8) as i32;
+        let corner = |v: f64| ((v + 0.5) / 4.0).round() as i32 - half;
+        let (x, y) = (corner(middle.x), corner(middle.y));
+        let templates = (
+            Template::cut(&picture.luma[0], (4 * x, 4 * y), PATCH),
+            Template::cut(&picture.luma[1], (2 * x, 2 * y), PATCH / 2),
+            Template::cut(&picture.luma[2], (x, y), PATCH / 4),
+        );
+        let (Some(full), Some(half), Some(quarter)) = templates else {
+            return false;
+        };
+        if quarter.is_ambiguous(&picture.luma[2], (x, y)) {
+            return false;
+        }
+        let center = |corner: i32| f64::from(4 * corner) + (PATCH as f64 - 1.0) / 2.0;
+        let at = Point::new(center(x), center(y));
+        self.patches.push(Patch {
+            id: self.next_id,
+            templates: [full, half, quarter],
+            corner: (4 * x, 4 * y),
+            velocity: Point::default(),
+            similarity: 1.0,
+            born: t,
+            last_seen: t,
+            track: VecDeque::from([Position {
+                t,
+                at: desk.to_previous_image().inverse().apply(at),
+            }]),
+            score: 0.0,
+        });
+        self.next_id = self.next_id.wrapping_add(1);
+        true
+    }
+
     /// Drops useless patches and picks the one that represents the mouse.
-    /// `right` is the direction in the image that is to the right on the
+    /// `right` is the direction on the desk that is to the right on the
     /// screen.
     pub fn judge(&mut self, cursor: &[Sample], now: f64, window: f64, right: Point) {
         let recent = now - 2.5;
-        let widest = (self.patches.iter())
-            .map(|p| p.movement(recent).1)
-            .fold(0.0, f64::max);
-        let cursor_moves = spread(cursor, recent) > 20.0;
-        self.patches.retain(|p| {
-            let age = now - p.born;
-            let (_, width) = p.movement(recent);
-            // Something else moves much more, or only the cursor moves.
-            let idle = (widest > 4.0 && width < 0.3 * widest) || (cursor_moves && width < 1.5);
-            age < 1.5 || !idle
-        });
-
         for patch in &mut self.patches {
             let start = patch.born.max(now - window);
             patch.score = 0.0;
             if now - start < 2.5 {
                 continue;
             }
-            let (axis, width) = patch.movement(start);
+            let (axis, _) = patch.movement(start);
             let (axis, either_sign) = orient(axis, right);
             let track = patch.along(axis, start);
             let fit = lag::compare(&track, cursor, start, now, either_sign)
                 .map_or(0.0, |m| m.correlation.max(0.0));
-            // A good fit counts most. A wide movement and a long history make
-            // the measurement more precise.
+            // A good fit counts most. A long history makes the measurement
+            // more precise.
             patch.score = fit.powi(4)
                 * f64::from(patch.similarity.max(0.0))
-                * (width / widest.max(1.0)).min(1.0).sqrt()
                 * (0.6 + 0.4 * (now - start) / window);
         }
+        // Wide movements are measured more precisely than small ones.
+        let widest = |patches: &[Patch], min_score: f64| {
+            (patches.iter())
+                .filter(|p| p.score >= min_score)
+                .map(|p| p.movement(recent).1)
+                .fold(0.0, f64::max)
+        };
+        let fitting = widest(&self.patches, MIN_SCORE);
+        for patch in &mut self.patches {
+            patch.score *= (patch.movement(recent).1 / fitting.max(1.0))
+                .min(1.0)
+                .sqrt();
+        }
+
+        // Make room for new patches.
+        let overall = widest(&self.patches, 0.0);
+        let cursor_moves = spread(cursor, recent) > 20.0;
+        self.patches.retain(|p| {
+            let width = p.movement(recent).1;
+            // Something else moves much more, or only the cursor moves.
+            let idle = (overall > 4.0 && width < 0.3 * overall) || (cursor_moves && width < 1.5);
+            let keep = now - p.born < 1.5 || p.score > MIN_SCORE || !idle;
+            if !keep {
+                self.dull.push((p.center(), now + 3.0));
+            }
+            keep
+        });
+
         let best = (self.patches.iter()).max_by(|a, b| a.score.total_cmp(&b.score));
         let current = self.chosen().map_or(0.0, |p| p.score);
         // Changing the patch costs history, so it has to be worth it.
         if let Some(best) = best
-            && (best.score > 1.25 * current || current == 0.0)
-            && best.score > 0.0
+            && best.score > 1.25 * current
+            && best.score > MIN_SCORE
         {
             self.chosen = Some(best.id);
         }

@@ -67,7 +67,11 @@ struct App {
     interval: f64,
     last_frame: f64,
     cursor_size: u32,
+    /// Brightness of the markers on the page, 0 before it is set.
+    marker_light: f64,
 }
+
+const MARKERS: [&str; 4] = ["marker-tl", "marker-tr", "marker-br", "marker-bl"];
 
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
@@ -111,6 +115,7 @@ pub fn start() -> Result<(), JsValue> {
         interval: 33.0,
         last_frame: 0.0,
         cursor_size: 0,
+        marker_light: 0.0,
         window,
         document,
     };
@@ -302,6 +307,20 @@ impl App {
             return Ok(());
         };
         tracker.process(&pixels, w as usize, h as usize, t);
+        let light = tracker.marker_light();
+        if light != self.marker_light {
+            self.marker_light = light;
+            let v = (255.0 * light).round();
+            for (i, id) in MARKERS.iter().enumerate() {
+                let color = if i < 2 {
+                    format!("rgb({v}, 0, {v})")
+                } else {
+                    format!("rgb(0, {v}, 0)")
+                };
+                let marker: HtmlElement = by_id(&self.document, id).unchecked_into();
+                marker.style().set_property("background-color", &color)?;
+            }
+        }
         draw::view(
             &self.view_canvas,
             &self.view,
@@ -325,7 +344,7 @@ impl App {
         self.work += 0.03 * (now - started - self.work);
         self.interval += 0.03 * ((started - self.last_frame).min(200.0) - self.interval);
         self.last_frame = started;
-        if self.frames > 150 && self.work > 0.4 * self.interval && self.size + 1 < WIDTHS.len() {
+        if self.frames > 45 && self.work > 0.4 * self.interval && self.size + 1 < WIDTHS.len() {
             self.size += 1;
             self.work = 0.0;
         }
@@ -343,7 +362,7 @@ impl App {
             let r = by_id(&self.document, id).get_bounding_client_rect();
             Rect::new(r.x(), r.y(), r.width(), r.height())
         };
-        let markers = ["marker-tl", "marker-tr", "marker-br", "marker-bl"].map(rect);
+        let markers = MARKERS.map(rect);
         let area = rect("box");
         let view = Rect::new(
             0.0,
@@ -457,7 +476,7 @@ impl App {
             }
             Status::Collecting(_) => "Good. Keep moving the mouse left and right.",
             Status::Unclear => {
-                "The two movements do not match yet. Keep moving, and check in the camera picture that the orange frame follows the mouse."
+                "The two movements do not match yet. Keep moving, and check in the camera picture that the orange square follows the mouse."
             }
             Status::Measured => "Measuring. The number below is updated every second.",
         });

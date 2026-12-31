@@ -1,5 +1,5 @@
 //! Writes an artificial webcam film as y4m, to be used as a fake camera in
-//! Chrome.
+//! Chrome. The camera is held in a hand.
 //!
 //! `cargo run --release --bin video OUT.y4m SECONDS DELAY_MS [PAGE.ppm
 //! LAYOUT]`, where LAYOUT is ten numbers separated by commas: left, right, top
@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         width: 1280,
         height: 720,
         delay: delay.parse::<f64>()? / 1000.0,
-        ..Config::default()
+        ..sim::handheld()
     };
     let webcam = match rest {
         [page, layout] => {
