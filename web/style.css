@@ -147,6 +147,16 @@ main {
 #help svg .cursor { fill: var(--cursor); stroke: none; }
 #help svg .mouse { stroke: var(--mouse); fill: var(--page); }
 #help svg .arrow { stroke: var(--mouse); }
+/* The hand shows the right pace: left and right once per second. The cursor
+   comes 80 ms later, which is what this page measures. */
+@media (prefers-reduced-motion: no-preference) {
+  #help svg .hand, #help svg .cursor { animation: 0.5s cubic-bezier(0.37, 0, 0.63, 1) infinite alternate; }
+  #help svg .hand { animation-name: swing-hand; animation-delay: -0.5s; }
+  #help svg .cursor { animation-name: swing-cursor; animation-delay: -0.42s; }
+  #help svg .arrow { display: none; }
+}
+@keyframes swing-hand { from { transform: translateX(-34px); } to { transform: translateX(34px); } }
+@keyframes swing-cursor { from { transform: translateX(-44px); } to { transform: translateX(44px); } }
 #help figcaption { color: var(--quiet); font-size: 0.85em; line-height: 1.3; margin-top: 0.4em; }
 #help ol { padding-left: 1.4em; }
 #help li { margin-bottom: 0.3em; }

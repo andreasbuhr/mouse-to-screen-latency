@@ -71,15 +71,17 @@
       <figcaption>Webcam behind your shoulder, looking down at screen and mouse</figcaption>
     </figure>
     <figure>
-      <svg viewBox="0 0 230 130" role="img" aria-label="Camera picture: the whole screen in the upper half, the mouse and the hand in the lower half.">
+      <svg viewBox="0 0 230 130" role="img" aria-label="Camera picture: the whole screen in the upper half, the mouse and the hand in the lower half. The hand swings the mouse left and right once per second, and the cursor follows.">
         <rect x="1" y="1" width="228" height="128" rx="5"/>
         <path class="solid" d="M44 10h138l-4 62H50z"/>
         <path class="area" d="M59 17h109l-1 26H60z"/>
         <path class="dots" d="M50 18h4v4h-4zM173 18h4v4h-4zM51 38h4v4h-4zM172 38h4v4h-4z"/>
-        <circle class="cursor" cx="100" cy="31" r="4"/>
-        <path class="mouse" d="M112 94c0-14 22-14 22 0v12h-22z"/>
-        <path d="M108 129c2-14 0-26 6-32 4-4 14-4 18 0 6 6 6 18 10 32"/>
-        <path class="arrow" d="M100 84H72m6-5-6 5 6 5M146 84h28m-6-5 6 5-6 5"/>
+        <circle class="cursor" cx="114" cy="31" r="4"/>
+        <g class="hand">
+          <path class="mouse" d="M103 94c0-14 22-14 22 0v12h-22z"/>
+          <path d="M99 129c2-14 0-26 6-32 4-4 14-4 18 0 6 6 6 18 10 32"/>
+        </g>
+        <path class="arrow" d="M91 84H63m6-5-6 5 6 5M137 84h28m-6-5 6 5-6 5"/>
       </svg>
       <figcaption>What the webcam should see</figcaption>
     </figure>
