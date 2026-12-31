@@ -78,6 +78,10 @@ pub fn start() -> Result<(), JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;
 
+    // Part of the program and not of the HTML file, so that it is right even if
+    // the browser still has an old file.
+    by_id(&document, "version").set_text_content(option_env!("SITE_VERSION"));
+
     // On a phone there is nothing to measure, so do not ask for the camera.
     let pointer = window.match_media("(any-pointer: fine)")?;
     if !pointer.is_some_and(|m| m.matches()) {

@@ -30,12 +30,36 @@ fn main() -> Result<()> {
     }
 }
 
+/// The version that the page shows: v0.<number of commits>, with a plus sign if
+/// there are changes that are not committed.
+fn version(root: &Path) -> Result<String> {
+    let git = |args: &[&str]| -> Result<String> {
+        let output = Command::new("git").current_dir(root).args(args).output()?;
+        if !output.status.success() {
+            return Err(String::from_utf8_lossy(&output.stderr).into());
+        }
+        Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+    };
+    if git(&["rev-parse", "--is-shallow-repository"])? == "true" {
+        return Err(
+            "the version number needs the whole history: fetch without a depth limit".into(),
+        );
+    }
+    let changed = !git(&["status", "--porcelain"])?.is_empty();
+    Ok(format!(
+        "v0.{}{}",
+        git(&["rev-list", "--count", "HEAD"])?,
+        if changed { "+" } else { "" }
+    ))
+}
+
 fn build(root: &Path) -> Result<()> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
     let status = Command::new(cargo)
         .current_dir(root)
         .args(["build", "--release", "--package", "app"])
         .args(["--target", "wasm32-unknown-unknown"])
+        .env("SITE_VERSION", version(root)?)
         .status()?;
     if !status.success() {
         return Err("building the wasm module failed".into());

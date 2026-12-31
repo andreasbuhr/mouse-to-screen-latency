@@ -128,7 +128,17 @@ main {
 #found-mouse.found::before { border-color: var(--mouse); background: var(--mouse); }
 #camera #rate { margin-left: auto; font-variant-numeric: tabular-nums; }
 #camera #rate::before { display: none; }
-#grey { padding: 0 0.8em 0.4em; color: var(--quiet); font-size: 0.9em; line-height: 1.3; }
+#grey {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 1em;
+  padding: 0 0.9em 0.4em;
+  color: var(--quiet);
+  font-size: 0.9em;
+  line-height: 1.3;
+}
+#version { margin-left: auto; color: var(--text); }
 
 #help {
   grid-area: help;
