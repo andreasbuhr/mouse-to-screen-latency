@@ -11,7 +11,8 @@ There is nothing to install and nothing to set.
 Why this number is interesting: [Dan Luu, Computer latency: 1977-2017](https://danluu.com/input-lag/).
 
 **Status:** works with artificial webcam films, both in the tests and in Chrome.
-It has not been tried with a real webcam yet.
+A first try with a real webcam, on Windows with Firefox, gave 29 ms ± 2 ms. That
+is a single result, and nothing has confirmed it independently yet.
 
 ## How it works
 
@@ -110,8 +111,7 @@ Every push to `main` is tested and published on GitHub Pages.
 
 ## Next steps
 
-- Try it with real webcams, on Windows and macOS, in Chrome, Firefox and Safari.
-  Likely to need tuning: colour thresholds in `markers.rs` with glaring or badly
+- Try it with more webcams, on macOS too, and in Chrome and Safari. Likely to need tuning: colour thresholds in `markers.rs` with glaring or badly
   calibrated webcams, `MIN_CONTRAST` in `cursor.rs`, `MIN_SIMILARITY` in
   `mouse.rs`.
 - Compare with a high-speed camera, to confirm the numbers independently.
